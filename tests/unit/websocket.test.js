@@ -83,7 +83,24 @@ test('a server ping raises "ping" and is answered with a pong', async (t) => {
   assert.ok(hasLog('debug', '[on-ping] sending pong'))
 })
 
-test('ping handling copes with a vetoed ping and a missing socket', async (t) => {
+test('a "ping" listener returning false skips the pong', async (t) => {
+  const server = await startServer()
+  server.wss.on('connection', (client) => client.ping())
+  const {ws, hasLog, cleanup} = create({debug: true, pingInterval: -1})
+  t.after(async () => {
+    cleanup()
+    await server.close()
+  })
+  ws.on('ping', () => true)
+  ws.on('ping', () => false)
+
+  ws.connect(server.url)
+  await until(() => hasLog('debug', '[on-ping] sending ignored'))
+
+  assert.equal(hasLog('debug', '[on-ping] sending pong'), false)
+})
+
+test('a ping after the socket is gone is ignored', async (t) => {
   const server = await startServer()
   const {ws, manager, hasLog, cleanup} = create({debug: true, pingInterval: -1})
   t.after(async () => {
@@ -95,15 +112,10 @@ test('ping handling copes with a vetoed ping and a missing socket', async (t) =>
   const [onPing] = manager.ws.listeners('ping')
   const socket = manager.ws
 
-  const original = manager.on_ping
-  manager.on_ping = async () => false
-  await onPing()
-  manager.on_ping = original
-  assert.ok(hasLog('debug', '[on-ping] sending ignored'))
-
   manager.ws = null
   await onPing()
   manager.ws = socket
+
   assert.ok(hasLog('debug', '[on-ping] no ws to pong'))
 })
 
@@ -232,24 +244,31 @@ test('a close before the first open is reported as ConnectError', async (t) => {
   await until(() => manager.ws)
 })
 
-test('a vetoed disconnecting skips the reconnect', async (t) => {
+test('a "disconnecting" listener returning false skips the reconnect', async (t) => {
   const server = await startServer()
+  server.wss.on('connection', (client) => {
+    client.on('message', () => client.terminate())
+  })
   const {ws, manager, hasLog, cleanup} = create({pingInterval: -1})
   t.after(async () => {
     cleanup()
     await server.close()
   })
-  ws.connect(server.url)
-  await once(ws, 'connect')
-  const [onClose] = manager.ws.listeners('close')
+  let reconnecting = 0
+  ws.on('reconnecting', () => reconnecting++)
+  ws.on('disconnecting', () => false)
   const disconnected = once(ws, 'disconnect')
-  manager.on_disconnecting = async () => false
 
-  await onClose(4000)
+  ws.connect(server.url)
+  manager.config.reconnectDelay = 20
+  await once(ws, 'connect')
+  ws.send('drop me')
 
-  assert.deepEqual(await disconnected, [4000])
+  assert.deepEqual(await disconnected, [1006])
   assert.ok(hasLog('warn', '[on-close] abort re-connect'))
   assert.equal(manager.reconnectScheluder, undefined)
+  await sleep(60)
+  assert.equal(reconnecting, 0)
 })
 
 test('a dropped connection reconnects and raises "reconnect"', async (t) => {
@@ -347,11 +366,17 @@ test('a connect timeout raises connectError and then disconnect', async (t) => {
 
   ws.connect(blackHole.url, {autoReconnect: false})
   manager.config.connectTimeout = 30
+  await until(() => manager.ws)
+  const socket = manager.ws
 
   assert.deepEqual(await connectError, ['ConnectTimeout'])
   assert.deepEqual(await disconnected, ['ConnectTimeout'])
   assert.ok(hasLog('warn', '[connect] timeout'))
   assert.equal(manager.destroyReason, 'ConnectTimeout')
+
+  // The abandoned socket is shut down and can no longer crash the process.
+  await until(() => socket.readyState === Ws.CLOSED)
+  assert.equal(socket.listenerCount('error'), 1)
 })
 
 test('reconnect and connect timeouts keep retrying until disconnect', async (t) => {

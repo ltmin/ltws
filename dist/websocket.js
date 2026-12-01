@@ -50,8 +50,8 @@ const onOpen = manager => async _raw => {
 };
 const onPing = manager => async _raw => {
   manager.out_debug('[on-ping] received');
-  const result = await manager.on_ping(_raw);
-  if (result !== false) {
+  const results = await manager.on_ping(_raw);
+  if (!_lodash.default.includes(results, false)) {
     if (manager.ws) {
       manager.out_debug('[on-ping] sending pong');
       manager.ws.pong();
@@ -90,8 +90,8 @@ const onClose = manager => async closeCode => {
   }
   manager.out_info('[on-close] socket closed', closeCode);
   destroy(manager, closeCode);
-  const result = await manager.on_disconnecting(closeCode);
-  if (result === false) {
+  const results = await manager.on_disconnecting(closeCode);
+  if (_lodash.default.includes(results, false)) {
     manager.out_warn('[on-close] abort re-connect', _lodash.default.get(manager, 'ws.readyState', null));
     await manager.on_disconnect(closeCode);
     return;
@@ -125,10 +125,16 @@ const destroy = (manager, reason) => {
   clearTimeout(manager.connCreatingTimeoutScheduler);
   manager.pingTimeoutScheduler = null;
   if (manager.ws) {
-    manager.ws._events = {};
-  }
-  if (manager.ws && manager.ws.readyState === _ws.default.OPEN) {
-    manager.ws.close();
+    const ws = manager.ws;
+
+    // Late errors on a socket we no longer track must not crash the process.
+    ws.removeAllListeners();
+    ws.on('error', _lodash.default.noop);
+    if (ws.readyState === _ws.default.OPEN) {
+      ws.close();
+    } else if (ws.readyState === _ws.default.CONNECTING) {
+      ws.terminate();
+    }
   }
   manager.ws = null;
   manager.destroyReason = reason;

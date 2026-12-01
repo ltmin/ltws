@@ -9,7 +9,7 @@
     "test:client": "nodemon --max-old-space-size=4096 ./tests/client.js --config nodemon.json",
     "test:clientAsync": "nodemon --max-old-space-size=4096 ./tests/client-async.js --config nodemon.json",
     "test:server": "babel-node ./tests/server.js",
-    "test": "BABEL_ENV=test BABEL_DISABLE_CACHE=1 node --enable-source-maps -r @babel/register --test --experimental-test-coverage --test-coverage-include='src/**/*.js' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 'tests/unit/*.test.js'"
+    "test": "BABEL_ENV=test BABEL_DISABLE_CACHE=1 node --enable-source-maps -r @babel/register --test --test-timeout=20000 --experimental-test-coverage --test-coverage-include='src/**/*.js' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 'tests/unit/*.test.js'"
   },
   "keywords": [
     "ltws",
