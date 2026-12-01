@@ -9,16 +9,16 @@ var _ajv = _interopRequireDefault(require("ajv"));
 var _ajvErrors = _interopRequireDefault(require("ajv-errors"));
 var WebSocket = _interopRequireWildcard(require("./websocket"));
 var Listener = _interopRequireWildcard(require("./listener"));
-function _getRequireWildcardCache(e) { if ("function" != typeof WeakMap) return null; var r = new WeakMap(), t = new WeakMap(); return (_getRequireWildcardCache = function _getRequireWildcardCache(e) { return e ? t : r; })(e); }
-function _interopRequireWildcard(e, r) { if (!r && e && e.__esModule) return e; if (null === e || "object" != typeof e && "function" != typeof e) return { default: e }; var t = _getRequireWildcardCache(r); if (t && t.has(e)) return t.get(e); var n = { __proto__: null }, a = Object.defineProperty && Object.getOwnPropertyDescriptor; for (var u in e) if ("default" !== u && {}.hasOwnProperty.call(e, u)) { var i = a ? Object.getOwnPropertyDescriptor(e, u) : null; i && (i.get || i.set) ? Object.defineProperty(n, u, i) : n[u] = e[u]; } return n.default = e, t && t.set(e, n), n; }
+var cache;
+function _interopRequireWildcard(e, t) { if (!t && e && e.__esModule) return e; var r, c, a = Object.defineProperty, n = { __proto__: null, default: e }; if (Object(e) !== e) return n; if (cache || "function" != typeof WeakMap || (cache = new WeakMap()), cache) { if (cache.has(e)) return cache.get(e); cache.set(e, n); } for (c in e) "default" !== c && {}.hasOwnProperty.call(e, c) && ((r = a && Object.getOwnPropertyDescriptor(e, c)) && (r.get || r.set) ? a(n, c, r) : n[c] = e[c]); return n; }
 function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
-var ajv = new _ajv.default({
+const ajv = new _ajv.default({
   allErrors: true
 });
 (0, _ajvErrors.default)(ajv, {
   singleError: true
 });
-var defaultManager = {
+const defaultManager = {
   ws: null,
   connReadyCount: 0,
   connRetries: 0,
@@ -72,7 +72,7 @@ var defaultManager = {
     log: console.log
   }
 };
-var validator = ajv.compile({
+const validator = ajv.compile({
   type: 'object',
   properties: {
     origin: {
@@ -145,12 +145,12 @@ var validator = ajv.compile({
     }
   }
 });
-var beforeConnect = (manager, origin, config) => {
+const beforeConnect = (manager, origin, config) => {
   manager.params = {
     origin,
     config
   };
-  var result = validator(manager.params);
+  const result = validator(manager.params);
   if (!result) {
     throw new Error(_lodash.default.get(validator.errors, '0.message'));
   }
@@ -162,14 +162,13 @@ var beforeConnect = (manager, origin, config) => {
   manager.connReadyCount = 0;
 };
 function build(options) {
-  var configOptions = _lodash.default.get(options, 'config', {});
-  var ltws = {
+  const configOptions = _lodash.default.get(options, 'config', {});
+  const ltws = {
     manager: _lodash.default.cloneDeep(defaultManager),
     get isConnected() {
       return _lodash.default.get(this.manager.ws, 'readyState') === WebSocket.ReadyState.OPEN;
     },
-    connectAsync(origin) {
-      var config = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : configOptions;
+    connectAsync(origin, config = configOptions) {
       if (this.isConnected) {
         return this;
       }
@@ -179,8 +178,7 @@ function build(options) {
       beforeConnect(this.manager, origin, config);
       return WebSocket.connectAsync(this.manager);
     },
-    connect(origin) {
-      var config = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : configOptions;
+    connect(origin, config = configOptions) {
       if (this.isConnected) {
         return this;
       }
@@ -194,7 +192,7 @@ function build(options) {
       if (this.isConnected) {
         return this;
       }
-      var result = validator(this.manager.params);
+      const result = validator(this.manager.params);
       if (!result) {
         throw new Error(_lodash.default.get(validator.errors, '0.message'));
       }

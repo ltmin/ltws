@@ -4,8 +4,7 @@
       "@babel/env",
       {
         "targets": {
-          "esmodules": true,
-          "node": "12.18.1"
+          "node": "26"
         }
       }
     ]
